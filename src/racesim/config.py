@@ -174,6 +174,27 @@ PRESETS: dict[str, TrackConfig] = {
         sc_pit_loss=11.5,
         sc_probability=0.010,
     ),
+    # Measured from the 2026 Belgian Grand Prix (new 2026 cars, 70 kg start fuel),
+    # data/belgium2026_race_params.json. Chosen among the 2026 races because all
+    # three compounds have a fit with physical ordering (soft > medium > hard
+    # degradation) and a green-flag pit loss. The soft's pace rests on 6 stints only.
+    "belgium2026": TrackConfig(
+        name="Belgium 2026 (measured)",
+        laps=44,
+        base_lap_time=110.099,
+        compounds={
+            "SOFT": Compound("SOFT", 2.176, 0.0778, cliff_age=18, cliff_rate=0.05),
+            "MEDIUM": Compound("MEDIUM", 0.0, 0.0504, cliff_age=30, cliff_rate=0.04),
+            "HARD": Compound("HARD", 0.621, 0.0335, cliff_age=42, cliff_rate=0.03),
+        },
+        start_fuel=70.0,
+        fuel_per_lap=70.0 / 44,
+        fuel_effect=0.03,
+        fuel_wear=0.0,
+        pit_loss=20.58,
+        sc_pit_loss=10.5,
+        sc_probability=0.014,
+    ),
 }
 
 

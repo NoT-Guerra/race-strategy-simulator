@@ -22,8 +22,8 @@ strategy engineer asks before every race: **one stop or two, and when?**
   laps.
 
 The `bahrain`, `monza` and `silverstone` presets use plausible, illustrative numbers
-in the range of recent F1 seasons. The `bahrain2022` preset is **measured from the
-real 2022 Bahrain Grand Prix** (see [Real data](#real-data-bahrain-2022)).
+in the range of recent F1 seasons. The `bahrain2022` and `belgium2026` presets are
+**measured from real races** (see [Real data](#real-data-2022-vs-2026)).
 
 ## Results (Bahrain preset)
 
@@ -81,7 +81,7 @@ optimal policy is unchanged but the variance drops. It is a small-scale cousin o
 the multi-agent PPO used in my thesis on
 [cooperative UAV navigation](https://github.com/NoT-Guerra/Tesi_Implementazione_MAPPO_UAV).
 
-## Real data: Bahrain 2022
+## Real data: 2022 vs 2026
 
 The companion project [f1-telemetry-analysis](https://github.com/NoT-Guerra/f1-telemetry-analysis)
 measures, from the FastF1 timing of the 2022 Bahrain Grand Prix, the fuel-corrected
@@ -107,7 +107,37 @@ S-M (24)               1:36:26.7   +25.25 104.20 1:35:07.4 1:38:31.0    0.2%
 This is consistent with the race itself: the 77 measured stints across about 20
 cars mean that most drivers stopped two or three times. One race only
 gives linear degradation; the tyre cliffs and Safety Car rate keep the preset
-defaults. Any other `race_params.json` can be loaded the same way:
+defaults. ### 2026: Belgian Grand Prix
+
+The 2026 cars start with about 70 kg of fuel instead of 100 kg. The `belgium2026`
+preset comes from the 2026 Belgian Grand Prix
+([`data/belgium2026_race_params.json`](data/belgium2026_race_params.json)), chosen
+because all three compounds have a usable fit with the expected ordering of
+degradation and the pit loss is a clean green-flag value:
+
+| Compound | Pace on new tyre (empty tank) | Degradation | Stints measured |
+|---|---|---|---|
+| Soft | 112.28 s (+2.18) | 0.078 s/lap | 6 |
+| Medium | 110.10 s | 0.050 s/lap | 13 |
+| Hard | 110.72 s (+0.62) | 0.034 s/lap | 23 |
+
+Pit loss: 20.6 s. Here the answer flips to **one stop**:
+
+```
+$ racesim --track belgium2026 compare --sims 2000
+strategy                    mean   Δ best    std       p10       p90    wins
+M-H (25)               1:24:03.4    +0.00 129.19 1:22:23.5 1:26:39.9   99.7%
+M-H-M (18, 26)         1:24:12.7    +9.32 129.14 1:22:32.7 1:26:51.7    0.3%
+```
+
+Again consistent with the race: 42 stints for about 20 cars means most drivers
+stopped once. Caveat: the soft's pace comes from only 6 stints, and across the 2026
+season the harder compounds tend to look faster than expected after fuel correction,
+which suggests the simple fuel model does not capture everything (track evolution,
+for example).
+
+Any other `race_params.json` can be loaded the same way (compounds without a valid
+fit are skipped):
 
 ```python
 from racesim.calibration import track_from_race_params
@@ -235,8 +265,8 @@ src/racesim/
 └── rl/
     ├── env.py       # Gymnasium-style pit-stop environment
     └── q_learning.py# tabular Q-learning agent
-data/                # measured race parameters (Bahrain 2022)
-tests/               # pytest suite (37 tests, runs in ~2 s)
+data/                # measured race parameters (Bahrain 2022, Belgium 2026)
+tests/               # pytest suite (39 tests, runs in ~2 s)
 scripts/             # figure generation
 ```
 

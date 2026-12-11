@@ -115,3 +115,25 @@ def test_race_params_without_base_uses_defaults():
     assert track.compounds["SOFT"].offset == 0.0
     assert track.compounds["MEDIUM"].cliff_rate == 0.0
     assert best_strategy(track, 1).strategy.is_valid(track)
+
+
+def test_2026_params_file_matches_preset():
+    path = DATA.with_name("belgium2026_race_params.json")
+    loaded = track_from_race_params(path, base=get_track("belgium2026"))
+    preset = get_track("belgium2026")
+    assert loaded.start_fuel == pytest.approx(70.0)
+    assert loaded.pit_loss == pytest.approx(preset.pit_loss)
+    for name, comp in preset.compounds.items():
+        assert loaded.compounds[name].offset == pytest.approx(comp.offset, abs=1e-6)
+        assert loaded.compounds[name].deg_linear == pytest.approx(comp.deg_linear)
+
+
+def test_unusable_compounds_are_skipped():
+    params = json.loads(DATA.read_text())
+    params["compounds"]["SOFT"]["base_lap_s"] = float("nan")
+    params["compounds"]["HARD"]["deg_s_per_lap"] = -0.02
+    with pytest.raises(ValueError):
+        track_from_race_params(params)
+    params["compounds"]["HARD"]["deg_s_per_lap"] = 0.05
+    track = track_from_race_params(params)
+    assert set(track.compounds) == {"MEDIUM", "HARD"}
