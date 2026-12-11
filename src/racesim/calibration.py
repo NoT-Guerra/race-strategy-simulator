@@ -9,7 +9,9 @@ session needs the optional ``fastf1`` dependency::
 
 from __future__ import annotations
 
+import json
 from dataclasses import replace
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -138,3 +140,47 @@ def _seconds(col) -> np.ndarray:
     if hasattr(col, "dt"):
         return col.dt.total_seconds().to_numpy(dtype=float)
     return col.to_numpy(dtype=float)
+
+
+def track_from_race_params(params: dict | str | Path, base: TrackConfig | None = None) -> TrackConfig:
+    """Build a :class:`TrackConfig` from a ``race_params.json`` file.
+
+    The file is produced by the companion project
+    `f1-telemetry-analysis <https://github.com/NoT-Guerra/f1-telemetry-analysis>`_
+    and holds, for one race, the fuel-corrected pace of each compound on a new
+    tyre (``base_lap_s``), its linear degradation (``deg_s_per_lap``), the
+    fuel model and the measured green-flag pit loss.
+
+    Fields that the file does not contain (Safety Car rates, tyre cliffs, noise)
+    are taken from ``base``, or from the defaults of :class:`TrackConfig`.
+    """
+    if not isinstance(params, dict):
+        params = json.loads(Path(params).read_text())
+    compounds_in = params["compounds"]
+    fastest = min(c["base_lap_s"] for c in compounds_in.values())
+    base_compounds = base.compounds if base else {}
+    compounds = {}
+    for name, c in compounds_in.items():
+        name = name.upper()
+        old = base_compounds.get(name)
+        compounds[name] = Compound(
+            name=name,
+            offset=float(c["base_lap_s"] - fastest),
+            deg_linear=float(c["deg_s_per_lap"]),
+            cliff_age=old.cliff_age if old else 1e9,
+            cliff_rate=old.cliff_rate if old else 0.0,
+        )
+    fuel = params.get("fuel_model", {})
+    fields = {
+        "name": f"{params.get('event', 'Race')} {params.get('year', '')}".strip(),
+        "laps": int(params["total_laps"]),
+        "base_lap_time": float(fastest),
+        "compounds": compounds,
+        "pit_loss": float(params["pit_loss_s"]),
+    }
+    if "start_fuel_kg" in fuel:
+        fields["start_fuel"] = float(fuel["start_fuel_kg"])
+        fields["fuel_per_lap"] = float(fuel["start_fuel_kg"]) / int(params["total_laps"])
+    if "seconds_per_kg" in fuel:
+        fields["fuel_effect"] = float(fuel["seconds_per_kg"])
+    return replace(base, **fields) if base else TrackConfig(**fields)
