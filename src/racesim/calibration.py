@@ -154,6 +154,7 @@ def track_from_race_params(params: dict | str | Path, base: TrackConfig | None =
 
     Fields that the file does not contain (Safety Car rates, tyre cliffs, noise)
     are taken from ``base``, or from the defaults of :class:`TrackConfig`.
+    A missing or ``null`` ``pit_loss_s`` keeps the pit loss of ``base``.
     Compounds whose fit is missing (``NaN``) or non-physical (negative
     degradation) are left out; at least two usable compounds are required.
     """
@@ -185,8 +186,11 @@ def track_from_race_params(params: dict | str | Path, base: TrackConfig | None =
         "laps": int(params["total_laps"]),
         "base_lap_time": float(fastest),
         "compounds": compounds,
-        "pit_loss": float(params["pit_loss_s"]),
     }
+    # pit_loss_s is null when too few representative stops were measured: keep
+    # the base (or default) value rather than guessing from the pit-lane time.
+    if params.get("pit_loss_s") is not None and math.isfinite(params["pit_loss_s"]):
+        fields["pit_loss"] = float(params["pit_loss_s"])
     if "start_fuel_kg" in fuel:
         fields["start_fuel"] = float(fuel["start_fuel_kg"])
         fields["fuel_per_lap"] = float(fuel["start_fuel_kg"]) / int(params["total_laps"])

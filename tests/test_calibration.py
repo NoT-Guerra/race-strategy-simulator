@@ -137,3 +137,10 @@ def test_unusable_compounds_are_skipped():
     params["compounds"]["HARD"]["deg_s_per_lap"] = 0.05
     track = track_from_race_params(params)
     assert set(track.compounds) == {"MEDIUM", "HARD"}
+
+
+def test_null_pit_loss_keeps_base_value():
+    params = json.loads(DATA.read_text())
+    params["pit_loss_s"] = None
+    base = get_track("bahrain")
+    assert track_from_race_params(params, base=base).pit_loss == base.pit_loss
