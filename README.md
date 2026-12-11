@@ -95,13 +95,13 @@ pace and degradation of each compound and the green-flag pit loss. Its output,
 | Medium | 96.51 s (+0.92) | 0.129 s/lap | 23 |
 | Hard | 96.47 s (+0.88) | 0.142 s/lap | 7 |
 
-Pit loss: 22.9 s. With these numbers the simulator strongly prefers two stops:
+Pit loss: 23.1 s (median of 31 green-flag stops). With these numbers the simulator strongly prefers two stops:
 
 ```
 $ racesim --track bahrain2022 compare --sims 2000
 strategy                    mean   Δ best    std       p10       p90    wins
-S-S-M (19, 38)         1:36:01.5    +0.00 106.78 1:34:40.3 1:38:11.9   99.8%
-S-M (24)               1:36:26.7   +25.25 104.20 1:35:07.4 1:38:31.0    0.2%
+S-S-M (19, 38)         1:36:01.8    +0.00 106.72 1:34:40.7 1:38:12.2   99.8%
+S-M (24)               1:36:26.9   +25.09 104.17 1:35:07.6 1:38:31.2    0.2%
 ```
 
 This is consistent with the race itself: the 77 measured stints across about 20
@@ -121,13 +121,13 @@ degradation and the pit loss is a clean green-flag value:
 | Medium | 110.10 s | 0.050 s/lap | 13 |
 | Hard | 110.72 s (+0.62) | 0.034 s/lap | 23 |
 
-Pit loss: 20.6 s. Here the answer flips to **one stop**:
+Pit loss: 21.8 s (median of 7 green-flag stops). Here the answer flips to **one stop**:
 
 ```
 $ racesim --track belgium2026 compare --sims 2000
 strategy                    mean   Δ best    std       p10       p90    wins
-M-H (25)               1:24:03.4    +0.00 129.19 1:22:23.5 1:26:39.9   99.7%
-M-H-M (18, 26)         1:24:12.7    +9.32 129.14 1:22:32.7 1:26:51.7    0.3%
+M-H (25)               1:24:04.4    +0.00 128.96 1:22:24.7 1:26:41.1   99.7%
+M-H-M (18, 26)         1:24:14.8   +10.46 128.80 1:22:35.2 1:26:54.1    0.3%
 ```
 
 Again consistent with the race: 42 stints for about 20 cars means most drivers
