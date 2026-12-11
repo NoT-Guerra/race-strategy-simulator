@@ -111,6 +111,7 @@ defaults. Any other `race_params.json` can be loaded the same way:
 
 ```python
 from racesim.calibration import track_from_race_params
+
 track = track_from_race_params("race_params.json")
 ```
 
