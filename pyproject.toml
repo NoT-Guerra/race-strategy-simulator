@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "racesim"
+version = "0.1.0"
+description = "Formula 1 race strategy simulator: lap-time model, Monte Carlo Safety Cars and a Q-learning pit-stop agent"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Nicholas Guerra" }]
+dependencies = ["numpy>=1.24"]
+
+[project.optional-dependencies]
+plots = ["matplotlib>=3.7"]
+fastf1 = ["fastf1>=3.3", "pandas>=2.0"]
+dev = ["pytest>=8", "pandas>=2.0", "ruff>=0.5", "matplotlib>=3.7"]
+
+[project.scripts]
+racesim = "racesim.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["B905"]

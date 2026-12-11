@@ -1,0 +1,222 @@
+# Race Strategy Simulator
+
+[![CI](https://github.com/NoT-Guerra/race-strategy-simulator/actions/workflows/ci.yml/badge.svg)](https://github.com/NoT-Guerra/race-strategy-simulator/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/python-3.10%2B-blue)
+![License](https://img.shields.io/badge/license-MIT-green)
+
+A Formula 1 race strategy simulator written in Python. It answers the question a
+strategy engineer asks before every race: **one stop or two, and when?**
+
+- **Lap-time model**: fuel load, tyre degradation with a performance cliff, compound
+  offsets, pit-lane loss, and a heavier car wearing its tyres faster.
+- **Strategy optimiser**: exhaustive search over every legal one-stop and two-stop
+  strategy (two compounds required, minimum stint length), in milliseconds thanks to
+  precomputed stint costs.
+- **Monte Carlo engine**: thousands of races with random Safety Cars and lap-time
+  noise. Every strategy runs on the same random scenarios, so differences come from
+  the strategy and not from luck. Strategies can react to a Safety Car by bringing
+  their stop forward (the "cheap stop").
+- **Reinforcement learning agent**: a tabular Q-learning agent that decides lap by
+  lap whether to pit and which compound to fit, learning purely from simulated races.
+- **FastF1 calibration**: fit base pace and degradation per compound from real race
+  laps.
+
+The presets (Bahrain, Monza, Silverstone) use plausible, illustrative numbers in the
+range of recent F1 seasons, not official team data. The calibration module is there
+to replace them with values fitted from real timing data.
+
+## Results (Bahrain preset)
+
+### Tyre model and pit window
+
+| Tyre degradation | One-stop pit window |
+|---|---|
+| ![Tyre model](docs/figures/tyre_model.png) | ![Pit window](docs/figures/pit_window.png) |
+
+Softs are fastest for about ten laps, then fall off a cliff around lap 18. Starting
+on the hard tyre and stopping on lap 31 is the best one-stop; medium-hard on lap 24
+is only 0.7 s slower. A stop five laps away from the optimum costs 3 to 5 s.
+
+### One stop or two?
+
+![Lap trace](docs/figures/lap_trace.png)
+
+In a clean race the best two-stop, **M-M-S stopping on laps 20 and 40**, beats the
+best one-stop by **3.6 s**: the extra 23 s in the pit lane is paid back by running
+fresher tyres on a lighter car.
+
+![Monte Carlo](docs/figures/monte_carlo.png)
+
+Over 5,000 simulated races, a Safety Car appears in 43% of them. Without one, the
+two-stop always wins by about 3.6 s. With one, the gap spreads from -17 s to +13 s,
+depending on when the Safety Car comes out and which strategy can use it for a cheap
+stop.
+
+| Strategy | Mean race time | Gap | Std | Wins |
+|---|---|---|---|---|
+| M-M-S (20, 40) | 1:33:25.4 | +0.00 s | 103.9 s | 85.0% |
+| H-M (31) | 1:33:28.2 | +2.81 s | 102.8 s | 15.0% |
+
+### Reinforcement learning agent
+
+![RL learning curve](docs/figures/rl_learning_curve.png)
+
+The agent starts on mediums and knows nothing about the lap-time model: it only sees
+the lap, tyre age, compound, Safety Car status and number of stops, and receives the
+time lost on each lap as a (negative) reward. After 250,000 training races (about
+two minutes on a laptop):
+
+- in a clean race it **rediscovers the optimiser's answer**, stopping on laps 20 and
+  40 (5530.3 s vs the 5528.6 s optimum);
+- over 2,000 random races its mean time (5606.1 s) beats the best fixed one-stop
+  (5606.8 s) and is within 2.1 s of the best fixed two-stop (5604.0 s), both of which
+  already react to Safety Cars.
+
+The environment uses a few standard tricks to make tabular Q-learning work on a
+57-lap horizon: backward updates over each episode, exploring starts (half of the
+episodes start mid-race, some under Safety Car), pessimistic initialisation, a
+minimum visit count before an action is trusted, and a reward that removes what the
+agent cannot influence (lap noise, the slow Safety Car laps themselves) so the
+optimal policy is unchanged but the variance drops. It is a small-scale cousin of
+the multi-agent PPO used in my thesis on
+[cooperative UAV navigation](https://github.com/NoT-Guerra/Tesi_Implementazione_MAPPO_UAV).
+
+## Installation
+
+```bash
+git clone https://github.com/NoT-Guerra/race-strategy-simulator.git
+cd race-strategy-simulator
+python -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"          # core + tests + plots
+pip install -e ".[fastf1]"       # optional: real data calibration
+```
+
+The core library only depends on NumPy.
+
+## Usage
+
+### Command line
+
+```bash
+# Rank strategies in a clean race
+racesim --track bahrain optimise
+
+# Monte Carlo: best one-stop vs best two-stop, 5,000 races
+racesim --track bahrain compare --sims 5000
+
+# Compare your own strategies (S/M/H, pit laps after the colon)
+racesim --track silverstone compare "M-H:23" "S-M-S:15,35" "H-S:32"
+
+# Lap-by-lap trace of one race with a random scenario
+racesim --track monza race "M-S:31" --seed 7
+
+# Train and evaluate the RL agent
+racesim --track bahrain train --episodes 250000
+```
+
+Example output of `racesim --track bahrain optimise --top 3`:
+
+```
+Best 1-stop strategies (clean race):
+  H-M (31)                5532.2s  (+0.0)
+  M-H (24)                5532.9s  (+0.7)
+  H-S (36)                5536.3s  (+4.2)
+
+Best 2-stop strategies (clean race):
+  M-M-S (20, 40)          5528.6s  (+0.0)
+  H-S-S (24, 40)          5528.8s  (+0.3)
+  M-S-M (20, 36)          5529.0s  (+0.4)
+```
+
+### Python API
+
+```python
+from racesim import Strategy, get_track, run_monte_carlo, simulate_race
+
+track = get_track("bahrain").with_overrides(sc_probability=0.02)  # a busier race
+one_stop = Strategy(("HARD", "MEDIUM"), (31,))
+two_stop = Strategy(("MEDIUM", "MEDIUM", "SOFT"), (20, 40))
+
+print(simulate_race(track, one_stop).total_time)
+print(run_monte_carlo(track, [one_stop, two_stop], n_sims=2000).format_table())
+```
+
+### Calibrating from real data (FastF1)
+
+```python
+from racesim import get_track
+from racesim.calibration import calibrate, load_race_laps
+
+laps = load_race_laps(2024, "Bahrain", cache_dir="fastf1_cache")
+track = calibrate(get_track("bahrain"), laps)  # base pace + per-compound degradation
+print(track.compounds)
+```
+
+`calibrate` drops in/out laps, Safety Car and VSC laps, wet tyres and outliers,
+corrects lap times for fuel burn, then fits `a + b * tyre_age` per compound. The
+companion project [f1-telemetry-analysis](https://github.com/NoT-Guerra/f1-telemetry-analysis)
+explores the same FastF1 data in more depth.
+
+### Regenerating the figures
+
+```bash
+python scripts/make_figures.py   # about 2 minutes, writes docs/figures/*.png
+```
+
+## The model
+
+Lap time on a green-flag lap:
+
+```
+t = base_lap_time
+  + compound.offset
+  + degradation(tyre_age) * (1 + fuel_wear * fuel / start_fuel)
+  + fuel_effect * fuel(lap)
+  + noise
+
+degradation(age) = a * age + b * age² + c * max(0, age - cliff_age)²
+```
+
+- A pit stop adds `pit_loss` to the in-lap (`sc_pit_loss` under Safety Car).
+- Under Safety Car every lap takes `sc_lap_factor * base_lap_time` and tyres age at
+  `sc_tyre_wear` laps per lap.
+- Safety Cars are deployed with a fixed probability per lap and last 3 to 6 laps.
+
+All parameters live in [`TrackConfig`](src/racesim/config.py) and can be overridden.
+
+## Project structure
+
+```
+src/racesim/
+├── config.py        # Compound and TrackConfig dataclasses, track presets
+├── laptime.py       # deterministic lap-time model
+├── strategy.py      # Strategy definition and regulation checks
+├── race.py          # lap-by-lap simulator, Safety Car sampling, scenarios
+├── optimizer.py     # exhaustive one-stop / two-stop search
+├── montecarlo.py    # Monte Carlo comparison and statistics
+├── calibration.py   # FastF1 data cleaning and parameter fitting
+├── cli.py           # `racesim` command
+└── rl/
+    ├── env.py       # Gymnasium-style pit-stop environment
+    └── q_learning.py# tabular Q-learning agent
+tests/               # pytest suite (35 tests, runs in ~2 s)
+scripts/             # figure generation
+```
+
+## Limitations
+
+- Single car, no traffic, overtaking or undercut/overcut against rivals: the
+  simulator minimises race time, not finishing position.
+- Safety Car deployment is uniform over the race; real Safety Cars cluster on the
+  opening laps and at specific corners.
+- No weather, red flags or Virtual Safety Car.
+- The RL agent is tabular, so it must be retrained for each track and starting
+  compound.
+
+Natural next steps: a multi-car model with position-based rewards (where the
+multi-agent ideas from the thesis would apply directly), VSC periods, and a deep RL
+agent that generalises across tracks.
+
+## License
+
+[MIT](LICENSE) © 2026 Nicholas Guerra
