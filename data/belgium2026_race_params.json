@@ -1,0 +1,31 @@
+{
+  "event": "Belgian Grand Prix",
+  "year": 2026,
+  "total_laps": 44,
+  "fuel_model": {
+    "start_fuel_kg": 70.0,
+    "seconds_per_kg": 0.03
+  },
+  "pit_loss_s": 20.58,
+  "compounds": {
+    "SOFT": {
+      "base_lap_s": 112.275,
+      "deg_s_per_lap": 0.0778,
+      "deg_std_err": 0.0367,
+      "stints": 6
+    },
+    "MEDIUM": {
+      "base_lap_s": 110.099,
+      "deg_s_per_lap": 0.0504,
+      "deg_std_err": 0.0099,
+      "stints": 13
+    },
+    "HARD": {
+      "base_lap_s": 110.72,
+      "deg_s_per_lap": 0.0335,
+      "deg_std_err": 0.0039,
+      "stints": 23
+    }
+  },
+  "source": "f1-telemetry-analysis (FastF1, F1 TV archive), f1-batch race_params.json"
+}

@@ -10,6 +10,7 @@ session needs the optional ``fastf1`` dependency::
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -153,10 +154,18 @@ def track_from_race_params(params: dict | str | Path, base: TrackConfig | None =
 
     Fields that the file does not contain (Safety Car rates, tyre cliffs, noise)
     are taken from ``base``, or from the defaults of :class:`TrackConfig`.
+    Compounds whose fit is missing (``NaN``) or non-physical (negative
+    degradation) are left out; at least two usable compounds are required.
     """
     if not isinstance(params, dict):
         params = json.loads(Path(params).read_text())
-    compounds_in = params["compounds"]
+    compounds_in = {
+        name: c
+        for name, c in params["compounds"].items()
+        if math.isfinite(c.get("base_lap_s", math.nan)) and c.get("deg_s_per_lap", -1.0) >= 0
+    }
+    if len(compounds_in) < 2:
+        raise ValueError("race_params needs at least two compounds with a valid fit")
     fastest = min(c["base_lap_s"] for c in compounds_in.values())
     base_compounds = base.compounds if base else {}
     compounds = {}
