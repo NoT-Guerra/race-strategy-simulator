@@ -13,6 +13,7 @@ from pathlib import Path
 import matplotlib
 
 matplotlib.use("Agg")
+import matplotlib.patheffects as pe  # noqa: E402
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
@@ -24,7 +25,9 @@ from racesim.strategy import Strategy  # noqa: E402
 OUT = Path(__file__).resolve().parents[1] / "docs" / "figures"
 BLUE, ORANGE, AQUA = "#257de0", "#f47230", "#00b894"
 INK, INK2, GRID = "#191919", "#666666", "#e6e6e6"
-COMPOUND_COLORS = {"SOFT": ORANGE, "MEDIUM": BLUE, "HARD": AQUA}
+# Pirelli sidewall colours: soft red, medium yellow, hard white (drawn with a black outline).
+COMPOUND_COLORS = {"SOFT": "#e10600", "MEDIUM": "#f5c400", "HARD": "#ffffff"}
+OUTLINE = "#191919"
 
 plt.rcParams.update(
     {
@@ -57,6 +60,31 @@ def save(fig, name: str) -> None:
     print("wrote", OUT / name)
 
 
+def compound_line(ax, x, y, compound, linewidth=2.0, linestyle="-", label=None, marker=None):
+    """Plot a line in the compound's colour; hard (white) gets a black outline."""
+    effects = None
+    if compound == "HARD":
+        effects = [pe.Stroke(linewidth=linewidth + 2, foreground=OUTLINE), pe.Normal()]
+    ax.plot(
+        x,
+        y,
+        color=COMPOUND_COLORS[compound],
+        linewidth=linewidth,
+        linestyle=linestyle,
+        marker=marker,
+        markersize=4,
+        markeredgecolor=OUTLINE,
+        label=label,
+        path_effects=effects,
+    )
+
+
+def compound_dot(ax, x, y, compound, size=7):
+    ax.plot(
+        [x], [y], "o", color=COMPOUND_COLORS[compound], markeredgecolor=OUTLINE, markersize=size, zorder=5
+    )
+
+
 def label_end(ax, x, y, text, color):
     ax.annotate(text, (x, y), xytext=(6, 0), textcoords="offset points", va="center", color=INK, fontsize=9)
     ax.plot([x], [y], "o", color=color, markersize=5)
@@ -67,7 +95,7 @@ def fig_degradation(track):
     ages = np.arange(0, 41)
     for name, comp in track.compounds.items():
         loss = [comp.offset + comp.degradation(a) for a in ages]
-        ax.plot(ages, loss, color=COMPOUND_COLORS[name], label=name.title())
+        compound_line(ax, ages, loss, name, linewidth=2.5, label=name.title())
     ax.legend(loc="upper left")
     ax.set_ylim(0, 8)
     ax.set_xlim(0, 40)
@@ -85,11 +113,11 @@ def fig_pit_window(track):
     for seq in sequences:
         laps = np.arange(track.min_stint, track.laps - track.min_stint + 1)
         times = np.array([table.race_time(Strategy(seq, (p,))) for p in laps]) - best
-        color = COMPOUND_COLORS[seq[0]]
         i = int(np.argmin(times))
         label = f"{seq[0].title()} → {seq[1].title()}: best stop lap {laps[i]} (+{times[i]:.1f}s)"
-        ax.plot(laps, times, color=color, label=label)
-        ax.plot([laps[i]], [times[i]], "o", color=color, markersize=6)
+        # Colour = starting compound.
+        compound_line(ax, laps, times, seq[0], linewidth=2.5, label=label)
+        compound_dot(ax, laps[i], times[i], seq[0])
     ax.legend(loc="upper center")
     ax.set_ylim(-1, 30)
     ax.set_xlabel("Pit stop lap")
@@ -99,18 +127,47 @@ def fig_pit_window(track):
 
 
 def fig_lap_trace(track):
-    fig, ax = plt.subplots(figsize=(7, 4))
+    from matplotlib.lines import Line2D
+
+    fig, ax = plt.subplots(figsize=(7, 4.3))
     one = best_strategy(track, 1).strategy
     two = best_strategy(track, 2).strategy
-    for strat, color in ((one, BLUE), (two, ORANGE)):
+    handles = []
+    for strat, ls, marker in ((one, "-", "o"), (two, "--", "s")):
         r = simulate_race(track, strat)
         times = np.array(r.lap_times)
         laps = np.arange(1, track.laps + 1)
-        green = np.array([lap not in r.pit_laps for lap in laps])
-        ax.plot(laps[green], times[green], color=color, marker="o", markersize=2.5, linestyle="none")
-        ax.plot(laps, np.where(green, times, np.nan), color=color, linewidth=1.2)
-        label_end(ax, laps[-1], times[-1], f"{strat.label}\n{r.total_time:.1f}s", color)
-    ax.set_xlim(0, track.laps + 12)
+        bounds = (0, *r.pit_laps, track.laps)
+        for comp, a, b in zip(strat.compounds, bounds, bounds[1:]):
+            # Stint laps a+1..b; hide the in-lap (it carries the pit loss).
+            last = b - 1 if b in r.pit_laps else b
+            sl = slice(a, last)
+            compound_line(ax, laps[sl], times[sl], comp, linewidth=1.8, linestyle=ls, marker=marker)
+        handles.append(
+            Line2D(
+                [],
+                [],
+                color=OUTLINE,
+                linestyle=ls,
+                marker=marker,
+                markersize=4,
+                label=f"{strat.label}: {r.total_time:.1f}s",
+            )
+        )
+    for name in track.compounds:
+        handles.append(
+            Line2D(
+                [],
+                [],
+                color=COMPOUND_COLORS[name],
+                marker="o",
+                linestyle="none",
+                markersize=8,
+                markeredgecolor=OUTLINE,
+                label=name.title(),
+            )
+        )
+    ax.legend(handles=handles, loc="lower left", ncol=2, fontsize=9)
     ax.set_xlabel("Lap")
     ax.set_ylabel("Lap time (s, in-laps hidden)")
     ax.set_title(f"Best one-stop vs best two-stop, clean race, {track.name}")
