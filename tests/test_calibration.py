@@ -1,9 +1,12 @@
+import json
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
 
-from racesim.calibration import calibrate, clean_laps, fit_compounds
-from racesim.config import Compound, TrackConfig
+from racesim.calibration import calibrate, clean_laps, fit_compounds, track_from_race_params
+from racesim.config import Compound, TrackConfig, get_track
 from racesim.laptime import lap_time
 from racesim.optimizer import best_strategy
 from racesim.race import simulate_race
@@ -88,3 +91,27 @@ def test_fit_fails_without_data(linear_track):
     laps = synthetic_laps(linear_track).iloc[:0]
     with pytest.raises(ValueError):
         fit_compounds(laps)
+
+
+DATA = Path(__file__).resolve().parents[1] / "data" / "bahrain2022_race_params.json"
+
+
+def test_race_params_file_matches_preset():
+    loaded = track_from_race_params(DATA, base=get_track("bahrain2022"))
+    preset = get_track("bahrain2022")
+    assert loaded.laps == preset.laps == 57
+    assert loaded.base_lap_time == pytest.approx(preset.base_lap_time)
+    assert loaded.pit_loss == pytest.approx(preset.pit_loss)
+    assert loaded.fuel_effect == pytest.approx(preset.fuel_effect)
+    for name, comp in preset.compounds.items():
+        assert loaded.compounds[name].offset == pytest.approx(comp.offset, abs=1e-9)
+        assert loaded.compounds[name].deg_linear == pytest.approx(comp.deg_linear)
+        assert loaded.compounds[name].cliff_age == comp.cliff_age
+
+
+def test_race_params_without_base_uses_defaults():
+    track = track_from_race_params(json.loads(DATA.read_text()))
+    assert track.name == "Bahrain Grand Prix 2022"
+    assert track.compounds["SOFT"].offset == 0.0
+    assert track.compounds["MEDIUM"].cliff_rate == 0.0
+    assert best_strategy(track, 1).strategy.is_valid(track)

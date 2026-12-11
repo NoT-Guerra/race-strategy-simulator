@@ -1,0 +1,13 @@
+{
+  "event": "Bahrain Grand Prix",
+  "year": 2022,
+  "total_laps": 57,
+  "source": "f1-telemetry-analysis (FastF1), docs/figures/race_params.json",
+  "fuel_model": {"start_fuel_kg": 100, "seconds_per_kg": 0.03},
+  "pit_loss_s": 22.92,
+  "compounds": {
+    "SOFT": {"base_lap_s": 95.585, "deg_s_per_lap": 0.1794, "deg_std_err": 0.0061, "stints": 47},
+    "MEDIUM": {"base_lap_s": 96.505, "deg_s_per_lap": 0.129, "deg_std_err": 0.0058, "stints": 23},
+    "HARD": {"base_lap_s": 96.465, "deg_s_per_lap": 0.1424, "deg_std_err": 0.0146, "stints": 7}
+  }
+}

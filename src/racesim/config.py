@@ -153,6 +153,27 @@ PRESETS: dict[str, TrackConfig] = {
         sc_pit_loss=10.5,
         sc_probability=0.014,
     ),
+    # Measured from the real 2022 Bahrain Grand Prix with FastF1 in the companion
+    # project f1-telemetry-analysis (docs/figures/race_params.json): fuel-corrected
+    # pace and linear degradation per compound, green-flag pit loss. Safety Car
+    # rate and tyre cliffs are not measurable from one race and keep the defaults.
+    "bahrain2022": TrackConfig(
+        name="Bahrain 2022 (measured)",
+        laps=57,
+        base_lap_time=95.585,
+        compounds={
+            "SOFT": Compound("SOFT", 0.0, 0.1794, cliff_age=18, cliff_rate=0.05),
+            "MEDIUM": Compound("MEDIUM", 0.92, 0.129, cliff_age=30, cliff_rate=0.04),
+            "HARD": Compound("HARD", 0.88, 0.1424, cliff_age=42, cliff_rate=0.03),
+        },
+        start_fuel=100.0,
+        fuel_per_lap=100.0 / 57,
+        fuel_effect=0.03,
+        fuel_wear=0.0,
+        pit_loss=22.92,
+        sc_pit_loss=11.5,
+        sc_probability=0.010,
+    ),
 }
 
 

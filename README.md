@@ -21,9 +21,9 @@ strategy engineer asks before every race: **one stop or two, and when?**
 - **FastF1 calibration**: fit base pace and degradation per compound from real race
   laps.
 
-The presets (Bahrain, Monza, Silverstone) use plausible, illustrative numbers in the
-range of recent F1 seasons, not official team data. The calibration module is there
-to replace them with values fitted from real timing data.
+The `bahrain`, `monza` and `silverstone` presets use plausible, illustrative numbers
+in the range of recent F1 seasons. The `bahrain2022` preset is **measured from the
+real 2022 Bahrain Grand Prix** (see [Real data](#real-data-bahrain-2022)).
 
 ## Results (Bahrain preset)
 
@@ -80,6 +80,39 @@ agent cannot influence (lap noise, the slow Safety Car laps themselves) so the
 optimal policy is unchanged but the variance drops. It is a small-scale cousin of
 the multi-agent PPO used in my thesis on
 [cooperative UAV navigation](https://github.com/NoT-Guerra/Tesi_Implementazione_MAPPO_UAV).
+
+## Real data: Bahrain 2022
+
+The companion project [f1-telemetry-analysis](https://github.com/NoT-Guerra/f1-telemetry-analysis)
+measures, from the FastF1 timing of the 2022 Bahrain Grand Prix, the fuel-corrected
+pace and degradation of each compound and the green-flag pit loss. Its output,
+[`data/bahrain2022_race_params.json`](data/bahrain2022_race_params.json), feeds the
+`bahrain2022` preset:
+
+| Compound | Pace on new tyre (empty tank) | Degradation | Stints measured |
+|---|---|---|---|
+| Soft | 95.59 s | 0.179 s/lap | 47 |
+| Medium | 96.51 s (+0.92) | 0.129 s/lap | 23 |
+| Hard | 96.47 s (+0.88) | 0.142 s/lap | 7 |
+
+Pit loss: 22.9 s. With these numbers the simulator strongly prefers two stops:
+
+```
+$ racesim --track bahrain2022 compare --sims 2000
+strategy                    mean   Δ best    std       p10       p90    wins
+S-S-M (19, 38)         1:36:01.5    +0.00 106.78 1:34:40.3 1:38:11.9   99.8%
+S-M (24)               1:36:26.7   +25.25 104.20 1:35:07.4 1:38:31.0    0.2%
+```
+
+This is consistent with the race itself: the 77 measured stints across about 20
+cars mean that most drivers stopped two or three times. One race only
+gives linear degradation; the tyre cliffs and Safety Car rate keep the preset
+defaults. Any other `race_params.json` can be loaded the same way:
+
+```python
+from racesim.calibration import track_from_race_params
+track = track_from_race_params("race_params.json")
+```
 
 ## Installation
 
@@ -147,7 +180,7 @@ print(run_monte_carlo(track, [one_stop, two_stop], n_sims=2000).format_table())
 from racesim import get_track
 from racesim.calibration import calibrate, load_race_laps
 
-laps = load_race_laps(2024, "Bahrain", cache_dir="fastf1_cache")
+laps = load_race_laps(2022, "Bahrain", cache_dir="fastf1_cache")
 track = calibrate(get_track("bahrain"), laps)  # base pace + per-compound degradation
 print(track.compounds)
 ```
@@ -155,7 +188,9 @@ print(track.compounds)
 `calibrate` drops in/out laps, Safety Car and VSC laps, wet tyres and outliers,
 corrects lap times for fuel burn, then fits `a + b * tyre_age` per compound. The
 companion project [f1-telemetry-analysis](https://github.com/NoT-Guerra/f1-telemetry-analysis)
-explores the same FastF1 data in more depth.
+explores the same FastF1 data in more depth. Note: since October 2026 the official F1
+timing archive needs an F1 TV login; the 2021 and 2022 seasons can still be
+downloaded without one through the FastF1 mirror.
 
 ### Regenerating the figures
 
@@ -199,7 +234,8 @@ src/racesim/
 └── rl/
     ├── env.py       # Gymnasium-style pit-stop environment
     └── q_learning.py# tabular Q-learning agent
-tests/               # pytest suite (35 tests, runs in ~2 s)
+data/                # measured race parameters (Bahrain 2022)
+tests/               # pytest suite (37 tests, runs in ~2 s)
 scripts/             # figure generation
 ```
 
