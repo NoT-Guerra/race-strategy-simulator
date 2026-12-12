@@ -59,6 +59,54 @@ def clean_laps(laps: pd.DataFrame, max_delta: float = 1.07) -> pd.DataFrame:
     return df[seconds <= np.median(seconds) * max_delta]
 
 
+def stint_ids(laps: pd.DataFrame) -> np.ndarray:
+    """One id per driver stint.
+
+    Uses FastF1's ``Stint`` column when present; otherwise a new stint starts
+    whenever a driver's ``TyreLife`` goes down or the compound changes.
+    """
+    drivers = laps["Driver"].astype(str).to_numpy()
+    if "Stint" in laps:
+        stints = laps["Stint"].to_numpy()
+        return np.array([f"{d}|{s}" for d, s in zip(drivers, stints)])
+    ids = np.empty(len(laps), dtype=object)
+    order = laps.sort_values(["Driver", "LapNumber"]).index
+    pos = {idx: i for i, idx in enumerate(laps.index)}
+    prev: tuple[str, float, str] | None = None
+    counter = 0
+    for idx in order:
+        row = laps.loc[idx]
+        key = (str(row["Driver"]), float(row["TyreLife"]), str(row["Compound"]))
+        if prev is None or key[0] != prev[0] or key[1] <= prev[1] or key[2] != prev[2]:
+            counter += 1
+        ids[pos[idx]] = f"{key[0]}|{counter}"
+        prev = key
+    return ids
+
+
+def _within_stint_fit(age: np.ndarray, y: np.ndarray, stint: np.ndarray, quadratic: bool):
+    """Fixed-effects (within-stint) regression of lap time on tyre age.
+
+    Every stint gets its own intercept (car pace, driver, traffic), and the
+    degradation terms are shared by all stints of the compound. Equivalent to
+    OLS with one dummy per stint, computed by de-meaning within each stint.
+    Returns ``(intercepts_per_stint, coefficients)``.
+    """
+    cols = [age, age**2] if quadratic else [age]
+    x = np.column_stack(cols)
+    xd, yd = x.copy(), y.copy()
+    means: dict[str, tuple[np.ndarray, float]] = {}
+    for sid in np.unique(stint):
+        m = stint == sid
+        mx, my = x[m].mean(axis=0), float(y[m].mean())
+        xd[m] -= mx
+        yd[m] -= my
+        means[str(sid)] = (mx, my)
+    coef, *_ = np.linalg.lstsq(xd, yd, rcond=None)
+    intercepts = np.array([my - float(mx @ coef) for mx, my in means.values()])
+    return intercepts, coef
+
+
 def fit_compounds(
     laps: pd.DataFrame,
     *,
@@ -67,12 +115,17 @@ def fit_compounds(
     start_fuel: float = DEFAULT_START_FUEL_KG,
     quadratic: bool = False,
     min_laps: int = 10,
+    min_stint_laps: int = 4,
 ) -> tuple[float, dict[str, Compound]]:
-    """Fit a degradation curve per compound.
+    """Fit a degradation curve per compound with stint fixed effects.
 
-    For each compound a polynomial ``a + b * age (+ c * age^2)`` is fitted to
-    fuel-corrected lap times. The fastest intercept becomes the base pace and
-    the others become compound offsets.
+    Lap times are fuel-corrected to an empty tank. For each compound, the
+    degradation (``b * age (+ c * age^2)``) is estimated *within* driver stints,
+    each stint having its own intercept, so faster and slower cars do not bias
+    the slope. The compound's pace on a new tyre is the median stint intercept.
+    This is the same estimator used by f1-telemetry-analysis to produce
+    ``race_params.json``. The fastest compound becomes the base pace and the
+    others become offsets.
 
     Returns:
         ``(base_lap_time, compounds)`` where ``base_lap_time`` is the pace on
@@ -84,25 +137,31 @@ def fit_compounds(
     corrected = fuel_corrected(df, fuel_per_lap, fuel_effect)
     # fuel_corrected refers to the start-of-race fuel load; convert to empty tank.
     corrected = corrected - fuel_effect * start_fuel
-    fits: dict[str, np.ndarray] = {}
+    stints = stint_ids(df) if not df.empty else np.array([])
+    fits: dict[str, tuple[float, np.ndarray]] = {}
     for name in DRY_COMPOUNDS:
         mask = (df["Compound"] == name).to_numpy()
         if mask.sum() < min_laps:
             continue
-        age = df.loc[mask, "TyreLife"].to_numpy(dtype=float)
-        deg = 2 if quadratic else 1
-        fits[name] = np.polyfit(age, corrected[mask], deg)[::-1]  # a, b, (c)
+        sid = stints[mask]
+        ids, counts = np.unique(sid, return_counts=True)
+        keep = np.isin(sid, ids[counts >= min_stint_laps])
+        if keep.sum() < min_laps:
+            continue
+        age = df.loc[mask, "TyreLife"].to_numpy(dtype=float)[keep]
+        intercepts, coef = _within_stint_fit(age, corrected[mask][keep], sid[keep], quadratic)
+        fits[name] = (float(np.median(intercepts)), coef)
     if not fits:
         raise ValueError("Not enough clean laps to fit any compound")
-    base = min(c[0] for c in fits.values())
+    base = min(a for a, _ in fits.values())
     compounds = {
         name: Compound(
             name=name,
-            offset=float(c[0] - base),
-            deg_linear=max(0.0, float(c[1])),
-            deg_quadratic=max(0.0, float(c[2])) if len(c) > 2 else 0.0,
+            offset=a - base,
+            deg_linear=max(0.0, float(coef[0])),
+            deg_quadratic=max(0.0, float(coef[1])) if len(coef) > 1 else 0.0,
         )
-        for name, c in fits.items()
+        for name, (a, coef) in fits.items()
     }
     return float(base), compounds
 

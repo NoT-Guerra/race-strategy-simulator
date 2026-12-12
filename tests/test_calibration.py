@@ -5,7 +5,13 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from racesim.calibration import calibrate, clean_laps, fit_compounds, track_from_race_params
+from racesim.calibration import (
+    calibrate,
+    clean_laps,
+    fit_compounds,
+    fuel_corrected,
+    track_from_race_params,
+)
 from racesim.config import Compound, TrackConfig, get_track
 from racesim.laptime import lap_time
 from racesim.optimizer import best_strategy
@@ -148,3 +154,42 @@ def test_null_pit_loss_keeps_base_value():
     params["pit_loss_s"] = None
     base = get_track("bahrain")
     assert track_from_race_params(params, base=base).pit_loss == base.pit_loss
+
+
+def test_stint_fixed_effects_remove_car_pace_bias(linear_track):
+    """Slow cars on long stints must not inflate the degradation estimate.
+
+    Fast cars (offset 0) stop early, slow cars (+1.5 s) run their tyres much
+    longer, so old tyres are mostly seen on slow cars. A pooled fit mixes car
+    pace with tyre wear; the within-stint fit does not.
+    """
+    rng = np.random.default_rng(1)
+    medium = linear_track.compound("MEDIUM")
+    rows = []
+    for driver in range(10):
+        pace, pit = (0.0, 15) if driver < 5 else (1.5, 35)
+        for lap in range(1, pit + 1):
+            t = lap_time(linear_track, medium, lap - 1, lap) + pace + rng.normal(0, 0.05)
+            rows.append(
+                {
+                    "Driver": str(driver),
+                    "LapNumber": lap,
+                    "LapTime": pd.Timedelta(seconds=t),
+                    "Compound": "MEDIUM",
+                    "TyreLife": float(lap),
+                    "TrackStatus": "1",
+                    "IsAccurate": True,
+                }
+            )
+    laps = pd.DataFrame(rows)
+    _, fitted = fit_compounds(
+        laps,
+        fuel_per_lap=linear_track.fuel_per_lap,
+        fuel_effect=linear_track.fuel_effect,
+        start_fuel=linear_track.start_fuel,
+    )
+    assert fitted["MEDIUM"].deg_linear == pytest.approx(medium.deg_linear, abs=0.005)
+    # The pooled fit this replaces is clearly biased on the same data.
+    corrected = fuel_corrected(laps, linear_track.fuel_per_lap, linear_track.fuel_effect)
+    pooled_slope = np.polyfit(laps["TyreLife"].to_numpy(dtype=float), corrected, 1)[0]
+    assert pooled_slope > medium.deg_linear + 0.03
