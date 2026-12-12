@@ -80,8 +80,12 @@ def test_calibrated_track_predicts_similar_strategy(linear_track):
     calibrated = calibrate(linear_track, synthetic_laps(linear_track))
     true_best = best_strategy(linear_track, 1)
     fitted_best = best_strategy(calibrated, 1)
-    assert fitted_best.strategy.compounds == true_best.strategy.compounds
-    assert abs(fitted_best.strategy.pit_laps[0] - true_best.strategy.pit_laps[0]) <= 2
+    # With linear wear and no fuel-wear coupling, S-M and M-S mirrored at the same
+    # stint lengths are exact ties, so compare compounds and stint lengths as sets.
+    true_s, fit_s = true_best.strategy, fitted_best.strategy
+    assert sorted(fit_s.compounds) == sorted(true_s.compounds)
+    stints = lambda s: sorted([s.pit_laps[0], linear_track.laps - s.pit_laps[0]])  # noqa: E731
+    assert all(abs(a - b) <= 2 for a, b in zip(stints(fit_s), stints(true_s)))
     assert simulate_race(linear_track, fitted_best.strategy).total_time == pytest.approx(
         true_best.total_time, abs=1.0
     )

@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from .config import Compound, TrackConfig
+from .config import DEFAULT_FUEL_EFFECT_S_PER_KG, DEFAULT_START_FUEL_KG, Compound, TrackConfig
 
 if TYPE_CHECKING:  # pragma: no cover
     import pandas as pd
@@ -62,9 +62,9 @@ def clean_laps(laps: pd.DataFrame, max_delta: float = 1.07) -> pd.DataFrame:
 def fit_compounds(
     laps: pd.DataFrame,
     *,
-    fuel_per_lap: float = 1.8,
-    fuel_effect: float = 0.033,
-    start_fuel: float = 105.0,
+    fuel_per_lap: float | None = None,
+    fuel_effect: float = DEFAULT_FUEL_EFFECT_S_PER_KG,
+    start_fuel: float = DEFAULT_START_FUEL_KG,
     quadratic: bool = False,
     min_laps: int = 10,
 ) -> tuple[float, dict[str, Compound]]:
@@ -78,6 +78,8 @@ def fit_compounds(
         ``(base_lap_time, compounds)`` where ``base_lap_time`` is the pace on
         the fastest fresh tyre with an empty tank.
     """
+    if fuel_per_lap is None:  # burn the whole load over the race distance
+        fuel_per_lap = start_fuel / float(laps["LapNumber"].max())
     df = clean_laps(laps)
     corrected = fuel_corrected(df, fuel_per_lap, fuel_effect)
     # fuel_corrected refers to the start-of-race fuel load; convert to empty tank.

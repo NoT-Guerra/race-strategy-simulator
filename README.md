@@ -35,27 +35,27 @@ in the range of recent F1 seasons. The `bahrain2022` and `belgium2026` presets a
 
 Softs are fastest for about ten laps, then fall off a cliff around lap 18. Starting
 on the hard tyre and stopping on lap 31 is the best one-stop; medium-hard on lap 24
-is only 0.7 s slower. A stop five laps away from the optimum costs 3 to 5 s.
+is only 0.7 s slower. A stop five laps away from the optimum costs 2 to 3.5 s.
 
 ### One stop or two?
 
 ![Lap trace](docs/figures/lap_trace.png)
 
 In a clean race the best two-stop, **M-M-S stopping on laps 20 and 40**, beats the
-best one-stop by **3.6 s**: the extra 23 s in the pit lane is paid back by running
+best one-stop by **3.5 s**: the extra 23 s in the pit lane is paid back by running
 fresher tyres on a lighter car.
 
 ![Monte Carlo](docs/figures/monte_carlo.png)
 
 Over 5,000 simulated races, a Safety Car appears in 43% of them. Without one, the
-two-stop always wins by about 3.6 s. With one, the gap spreads from -17 s to +13 s,
+two-stop always wins by about 3.5 s. With one, the gap spreads from about -20 s to +20 s,
 depending on when the Safety Car comes out and which strategy can use it for a cheap
 stop.
 
 | Strategy | Mean race time | Gap | Std | Wins |
 |---|---|---|---|---|
-| M-M-S (20, 40) | 1:33:25.4 | +0.00 s | 103.9 s | 85.0% |
-| H-M (31) | 1:33:28.2 | +2.81 s | 102.8 s | 15.0% |
+| M-M-S (20, 40) | 1:33:10.1 | +0.00 s | 104.7 s | 85.0% |
+| H-M (31) | 1:33:12.9 | +2.79 s | 103.7 s | 15.0% |
 
 ### Reinforcement learning agent
 
@@ -66,10 +66,10 @@ the lap, tyre age, compound, Safety Car status and number of stops, and receives
 time lost on each lap as a (negative) reward. After 250,000 training races (about
 two minutes on a laptop):
 
-- in a clean race it **rediscovers the optimiser's answer**, stopping on laps 20 and
-  40 (5530.3 s vs the 5528.6 s optimum);
-- over 2,000 random races its mean time (5606.1 s) beats the best fixed one-stop
-  (5606.8 s) and is within 2.1 s of the best fixed two-stop (5604.0 s), both of which
+- in a clean race it **lands next to the optimiser's answer**: it stops on laps 20 and
+  42 instead of 20 and 40, and finishes in 5514.0 s vs the 5512.7 s optimum;
+- over 2,000 random races its mean time (5590.8 s) beats the best fixed one-stop
+  (5591.5 s) and is within 2.1 s of the best fixed two-stop (5588.7 s), both of which
   already react to Safety Cars.
 
 The environment uses a few standard tricks to make tabular Q-learning work on a
@@ -107,7 +107,9 @@ S-M (24)               1:36:26.9   +25.09 104.17 1:35:07.6 1:38:31.2    0.2%
 This is consistent with the race itself: the 77 measured stints across about 20
 cars mean that most drivers stopped two or three times. One race only
 gives linear degradation; the tyre cliffs and Safety Car rate keep the preset
-defaults. ### 2026: Belgian Grand Prix
+defaults.
+
+### 2026: Belgian Grand Prix
 
 The 2026 cars start with about 70 kg of fuel instead of 100 kg. The `belgium2026`
 preset comes from the 2026 Belgian Grand Prix
@@ -247,6 +249,12 @@ degradation(age) = a * age + b * age² + c * max(0, age - cliff_age)²
 - Under Safety Car every lap takes `sc_lap_factor * base_lap_time` and tyres age at
   `sc_tyre_wear` laps per lap.
 - Safety Cars are deployed with a fixed probability per lap and last 3 to 6 laps.
+- **Fuel**: by default the car starts with 100 kg, burns it evenly over the race and
+  each kg costs 0.03 s per lap, the same model used by
+  [f1-telemetry-analysis](https://github.com/NoT-Guerra/f1-telemetry-analysis) to
+  fuel-correct real lap times (70 kg from 2026). Using the same numbers on both sides
+  matters: the measured presets are *empty-tank* paces, and adding fuel back with a
+  different model would bias the base pace and the degradation.
 
 All parameters live in [`TrackConfig`](src/racesim/config.py) and can be overridden.
 
@@ -266,7 +274,7 @@ src/racesim/
     ├── env.py       # Gymnasium-style pit-stop environment
     └── q_learning.py# tabular Q-learning agent
 data/                # measured race parameters (Bahrain 2022, Belgium 2026)
-tests/               # pytest suite (39 tests, runs in ~2 s)
+tests/               # pytest suite (41 tests, runs in ~2 s)
 scripts/             # figure generation
 ```
 

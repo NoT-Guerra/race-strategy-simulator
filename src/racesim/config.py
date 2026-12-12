@@ -46,6 +46,14 @@ class Compound:
         return self.deg_linear * age + self.deg_quadratic * age * age + self.cliff_rate * over * over
 
 
+# Fuel model shared with the companion project f1-telemetry-analysis (FuelModel), so
+# that lap times fuel-corrected there and simulated here use the same assumptions:
+# ~100 kg at the start (cars could carry up to 110 kg until 2025) and ~0.03 s of lap
+# time per kg. From 2026 the presets use ~70 kg, as the regulations limit fuel energy.
+DEFAULT_START_FUEL_KG = 100.0
+DEFAULT_FUEL_EFFECT_S_PER_KG = 0.03
+
+
 @dataclass(frozen=True)
 class TrackConfig:
     """Everything the simulator needs to know about a race.
@@ -56,7 +64,8 @@ class TrackConfig:
         base_lap_time: Lap time (s) on the fastest fresh tyre with an empty tank.
         compounds: Available dry compounds, keyed by name.
         start_fuel: Fuel load at the start (kg).
-        fuel_per_lap: Fuel burned per lap (kg).
+        fuel_per_lap: Fuel burned per lap (kg). ``0`` (default) burns ``start_fuel``
+            evenly over the race distance.
         fuel_effect: Lap time penalty per kg of fuel (s/kg).
         pit_loss: Time lost by a green-flag pit stop (s), including the stop itself.
         fuel_wear: Extra tyre degradation with a full tank, as a fraction
@@ -74,9 +83,9 @@ class TrackConfig:
     laps: int
     base_lap_time: float
     compounds: dict[str, Compound] = field(default_factory=dict)
-    start_fuel: float = 105.0
-    fuel_per_lap: float = 1.8
-    fuel_effect: float = 0.033
+    start_fuel: float = DEFAULT_START_FUEL_KG
+    fuel_per_lap: float = 0.0
+    fuel_effect: float = DEFAULT_FUEL_EFFECT_S_PER_KG
     fuel_wear: float = 0.3
     pit_loss: float = 22.0
     sc_pit_loss: float = 11.0
@@ -87,6 +96,11 @@ class TrackConfig:
     sc_tyre_wear: float = 0.4
     lap_noise: float = 0.25
     min_stint: int = 8
+
+    def __post_init__(self) -> None:
+        if self.fuel_per_lap <= 0 and self.laps > 0:
+            # frozen dataclass: set the derived default once, at construction
+            object.__setattr__(self, "fuel_per_lap", self.start_fuel / self.laps)
 
     def compound(self, name: str) -> Compound:
         try:
@@ -136,8 +150,6 @@ PRESETS: dict[str, TrackConfig] = {
         laps=53,
         base_lap_time=82.5,
         compounds=_standard_compounds(scale=0.8),
-        start_fuel=100.0,
-        fuel_per_lap=1.85,
         pit_loss=24.0,
         sc_pit_loss=12.5,
         sc_probability=0.010,
@@ -148,7 +160,6 @@ PRESETS: dict[str, TrackConfig] = {
         laps=52,
         base_lap_time=89.0,
         compounds=_standard_compounds(scale=1.1),
-        fuel_per_lap=1.95,
         pit_loss=20.5,
         sc_pit_loss=10.5,
         sc_probability=0.014,
@@ -166,9 +177,7 @@ PRESETS: dict[str, TrackConfig] = {
             "MEDIUM": Compound("MEDIUM", 0.92, 0.129, cliff_age=30, cliff_rate=0.04),
             "HARD": Compound("HARD", 0.88, 0.1424, cliff_age=42, cliff_rate=0.03),
         },
-        start_fuel=100.0,
-        fuel_per_lap=100.0 / 57,
-        fuel_effect=0.03,
+        start_fuel=DEFAULT_START_FUEL_KG,
         fuel_wear=0.0,
         pit_loss=23.1,
         sc_pit_loss=11.5,
@@ -188,8 +197,6 @@ PRESETS: dict[str, TrackConfig] = {
             "HARD": Compound("HARD", 0.621, 0.0335, cliff_age=42, cliff_rate=0.03),
         },
         start_fuel=70.0,
-        fuel_per_lap=70.0 / 44,
-        fuel_effect=0.03,
         fuel_wear=0.0,
         pit_loss=21.8,
         sc_pit_loss=10.5,
