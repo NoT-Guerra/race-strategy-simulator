@@ -1,6 +1,6 @@
 import pytest
 
-from racesim.config import Compound, get_track
+from racesim.config import Compound, TrackConfig, get_track
 from racesim.laptime import lap_time
 
 
@@ -49,3 +49,13 @@ def test_unknown_names_raise():
         get_track("nowhere")
     with pytest.raises(KeyError):
         get_track("monza").compound("ULTRA")
+
+
+def test_default_fuel_model_matches_f1_telemetry_analysis():
+    # Same defaults as FuelModel in f1-telemetry-analysis: 100 kg, 0.03 s/kg,
+    # the whole load burned evenly over the race.
+    t = TrackConfig(name="x", laps=50, base_lap_time=90.0)
+    assert (t.start_fuel, t.fuel_effect) == (100.0, 0.03)
+    assert t.fuel_per_lap == 2.0
+    assert t.fuel_at(1) == 100.0 and t.fuel_at(51) == 0.0
+    assert get_track("belgium2026").fuel_per_lap == 70.0 / 44
