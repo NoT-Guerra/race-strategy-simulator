@@ -219,8 +219,32 @@ print(track.compounds)
 ```
 
 `calibrate` drops in/out laps, Safety Car and VSC laps, wet tyres and outliers,
-corrects lap times for fuel burn, then fits `a + b * tyre_age` per compound. The
-companion project [f1-telemetry-analysis](https://github.com/NoT-Guerra/f1-telemetry-analysis)
+corrects lap times for fuel burn, then estimates the degradation of each compound
+with **stint fixed effects**: every driver stint gets its own intercept (car and
+driver pace) and the slope `b` in `a_stint + b * tyre_age` is shared by all stints of
+that compound. The compound's pace on a new tyre is the median stint intercept. This
+is the same estimator that f1-telemetry-analysis uses to write `race_params.json`, so
+`calibrate` and the measured presets agree.
+
+Why not a single regression over all laps? Because tyre age and car pace are
+correlated: fast cars, slow cars and different strategies run different stint
+lengths, so a pooled fit mixes car pace into the tyre slope. On the 2022 Bahrain
+Grand Prix (FastF1 data, same clean-lap filter and fuel model):
+
+| Compound | Within-stint slope (used) | Pooled slope (previous version) |
+|---|---|---|
+| Soft | 0.174 s/lap | 0.097 s/lap |
+| Medium | 0.126 s/lap | 0.158 s/lap |
+| Hard | 0.146 s/lap | 0.106 s/lap |
+
+The within-stint values match the ones measured independently by f1-telemetry-analysis
+(0.179 / 0.129 / 0.142 s/lap; the small gap comes from its slightly different lap
+filter), while the pooled fit even gets the order of the compounds wrong. A test on
+synthetic data reproduces the effect: with fast cars stopping early and cars 1.5 s
+slower running long stints, the pooled slope is 0.102 s/lap against a true 0.070,
+and the within-stint fit recovers 0.070.
+
+The companion project [f1-telemetry-analysis](https://github.com/NoT-Guerra/f1-telemetry-analysis)
 explores the same FastF1 data in more depth. Note: since October 2026 the official F1
 timing archive needs an F1 TV login; the 2021 and 2022 seasons can still be
 downloaded without one through the FastF1 mirror.
@@ -268,13 +292,13 @@ src/racesim/
 ├── race.py          # lap-by-lap simulator, Safety Car sampling, scenarios
 ├── optimizer.py     # exhaustive one-stop / two-stop search
 ├── montecarlo.py    # Monte Carlo comparison and statistics
-├── calibration.py   # FastF1 data cleaning and parameter fitting
+├── calibration.py   # FastF1 data cleaning, stint fixed-effects fit
 ├── cli.py           # `racesim` command
 └── rl/
     ├── env.py       # Gymnasium-style pit-stop environment
     └── q_learning.py# tabular Q-learning agent
 data/                # measured race parameters (Bahrain 2022, Belgium 2026)
-tests/               # pytest suite (41 tests, runs in ~2 s)
+tests/               # pytest suite (42 tests, runs in ~2 s)
 scripts/             # figure generation
 ```
 
