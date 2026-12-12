@@ -133,7 +133,9 @@ def fig_lap_trace(track):
     one = best_strategy(track, 1).strategy
     two = best_strategy(track, 2).strategy
     handles = []
-    for strat, ls, marker in ((one, "-", "o"), (two, "--", "s")):
+    # Strategy = line style, compound = colour. No markers: shapes per lap made the
+    # two strategies hard to tell apart from the compound legend.
+    for strat, ls in ((one, "-"), (two, (0, (4, 2)))):
         r = simulate_race(track, strat)
         times = np.array(r.lap_times)
         laps = np.arange(1, track.laps + 1)
@@ -142,29 +144,30 @@ def fig_lap_trace(track):
             # Stint laps a+1..b; hide the in-lap (it carries the pit loss).
             last = b - 1 if b in r.pit_laps else b
             sl = slice(a, last)
-            compound_line(ax, laps[sl], times[sl], comp, linewidth=1.8, linestyle=ls, marker=marker)
+            compound_line(ax, laps[sl], times[sl], comp, linewidth=2.6, linestyle=ls)
         handles.append(
             Line2D(
                 [],
                 [],
                 color=OUTLINE,
                 linestyle=ls,
-                marker=marker,
-                markersize=4,
+                linewidth=2,
                 label=f"{strat.label}: {r.total_time:.1f}s",
             )
         )
+    # Blank entry: first legend column = strategies, second column = compounds.
+    handles.append(Line2D([], [], linestyle="none", label=" "))
     for name in track.compounds:
         handles.append(
             Line2D(
                 [],
                 [],
                 color=COMPOUND_COLORS[name],
-                marker="o",
-                linestyle="none",
-                markersize=8,
-                markeredgecolor=OUTLINE,
+                linewidth=4,
                 label=name.title(),
+                path_effects=(
+                    [pe.Stroke(linewidth=6, foreground=OUTLINE), pe.Normal()] if name == "HARD" else None
+                ),
             )
         )
     ax.legend(handles=handles, loc="lower left", ncol=2, fontsize=9)
